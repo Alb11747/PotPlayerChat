@@ -1,6 +1,32 @@
 import { expect, test } from '@playwright/test'
 import type {} from './fixture'
 
+test('timeout and ban notices link the affected username and use its chat color when known', async ({
+  page
+}) => {
+  await page.goto('/?media&moderation&count=0')
+  const timedOutUser = page.getByRole('link', { name: 'fixture_viewer', exact: true })
+  const timedOutRow = page.locator('.chat-message').filter({ has: timedOutUser })
+  await expect(timedOutRow).toContainText('fixture_viewer has been timed out for 1 hour')
+  await expect(timedOutUser).toHaveCSS('color', 'rgb(127, 220, 184)')
+  await timedOutUser.click()
+  expect(await page.evaluate(() => window.fixtureUsername)).toBe('fixture_viewer')
+  expect(await page.evaluate(() => window.fixtureUsernameAlt)).toBe(false)
+  await timedOutUser.press('Alt+Enter')
+  expect(await page.evaluate(() => window.fixtureUsernameAlt)).toBe(true)
+
+  const bannedUser = page.getByRole('link', { name: 'unknownviewer', exact: true })
+  await expect(page.locator('.chat-message').filter({ has: bannedUser })).toContainText(
+    'unknownviewer has been banned'
+  )
+  await expect(bannedUser).toHaveCSS('color', 'rgb(146, 191, 250)')
+  const clearedRow = page
+    .locator('.chat-message')
+    .filter({ hasText: 'All chat messages have been cleared' })
+  await expect(clearedRow).toBeVisible()
+  await expect(clearedRow.getByRole('link')).toHaveCount(0)
+})
+
 test('native text copies and message links, usernames, emotes, and previews keep their keyboard actions', async ({
   page,
   context

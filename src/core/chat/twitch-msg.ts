@@ -219,7 +219,7 @@ export class TwitchSystemMessage extends TwitchBaseMessage {
   ): [string, string | undefined] {
     if (this.systemText) return [this.systemText, undefined]
     if (this.command === 'CLEARCHAT') {
-      const user = this.message
+      const user = this.moderationTarget
       const banDuration = this.banDuration
       if (user) {
         if (banDuration) {
@@ -587,6 +587,10 @@ export class TwitchSystemMessage extends TwitchBaseMessage {
 
   get targetUserId(): string | undefined {
     return this.tags['target-user-id']
+  }
+
+  get moderationTarget(): string | undefined {
+    return this.command === 'CLEARCHAT' && !this.systemText ? this.message || undefined : undefined
   }
 
   get id(): string | undefined {

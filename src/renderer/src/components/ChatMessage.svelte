@@ -99,6 +99,7 @@
   }
 
   const badgeInfo = $derived(message.type === 'chat' ? message.badgeInfo : undefined)
+  const moderationTarget = $derived(message.type === 'system' && message.moderationTarget)
   const subscriberMonths = $derived(badgeInfo?.get('subscriber'))
   const options = $derived(
     presentationOptions({
@@ -294,7 +295,7 @@
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html escapedMessagePrefix + ': '}
     </span>
-  {:else if message.type === 'system'}
+  {:else if !moderationTarget}
     <span data-message-part="prefix" class="chat-system whitespace-pre-wrap text-system"
       >{#if parsedMessageSegments}
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -308,6 +309,7 @@
   {#if parsedMessageSegments}
     <span
       class="chat-text whitespace-pre-wrap"
+      class:chat-system={Boolean(moderationTarget)}
       style={message.type === 'chat' && isActionMessage(message.message)
         ? `color: ${usernameColor(message.color, settings.interface.improveUsernameContrast)}`
         : ''}
@@ -360,7 +362,7 @@
               style:color={usernameColor(
                 usernameColorTimelineMap?.get(segment.username.toLowerCase(), message.timestamp),
                 settings.interface.improveUsernameContrast,
-                '#ffffff'
+                moderationTarget ? 'var(--deck-accent)' : '#ffffff'
               )}
               onclick={(e) => {
                 if (onUsernameClick) {

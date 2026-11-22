@@ -249,14 +249,10 @@ export class MessagePresentationStore {
               }
         )
       : null
-    const [systemText, systemMessage] =
-      message.type === 'system' ? message.getSystemTextAndMessage() : []
     const [prefix, segments] =
       cached?.message === message && cached.key === key && cached.emotes === emotes
         ? [cached.value.prefix, cached.value.segments]
         : parseFullMessage(message, {
-            messagePrefix: systemText,
-            messageStr: message.type === 'system' ? (systemMessage ?? null) : undefined,
             twitchEmotes: emotes,
             enableEmotes: options.enableEmotes,
             showName: options.showName,

@@ -112,11 +112,47 @@ type SegmentNoEscape = { fullText: string; text: string } & (
 )
 export type Segment = SegmentNoEscape & { escaped: string; index: number }
 
+function parseModerationNotice(text: string, username: string, query?: RegExp): Segment[] {
+  const matches = query ? [...text.matchAll(query)] : []
+
+  function highlight(start: number, end: number): string {
+    let escaped = ''
+    let cursor = start
+    // Clip each match to the span so the whole username remains one link.
+    for (const match of matches) {
+      const from = Math.max(start, match.index)
+      const to = Math.min(end, match.index + match[0].length)
+      if (from >= to) continue
+      escaped += escapeHtml(text.slice(cursor, from))
+      escaped += `<mark>${escapeHtml(text.slice(from, to))}</mark>`
+      cursor = to
+    }
+    return escaped + escapeHtml(text.slice(cursor, end))
+  }
+
+  const notice = text.slice(username.length)
+  return [
+    {
+      type: 'mention',
+      username,
+      text: username,
+      fullText: username,
+      escaped: highlight(0, username.length),
+      index: 0
+    },
+    {
+      type: 'text',
+      text: notice,
+      fullText: notice,
+      escaped: highlight(username.length, text.length),
+      index: 1
+    }
+  ]
+}
+
 export function parseFullMessage(
   messageObj: TwitchMessage,
   {
-    messagePrefix,
-    messageStr,
     twitchEmotes: emotes,
     enableEmotes = true,
     enableZeroWidthEmotes = true,
@@ -127,8 +163,6 @@ export function parseFullMessage(
     requireHttpInUrl = true,
     debug = true
   }: {
-    messagePrefix?: string
-    messageStr?: string | null
     twitchEmotes?: Collection<string, Emote | CheerEmote>
     enableEmotes?: boolean
     enableZeroWidthEmotes?: boolean
@@ -140,17 +174,24 @@ export function parseFullMessage(
     debug?: boolean
   } = {}
 ): [string, Segment[] | undefined] {
-  const { username = '', message = '' } = messageObj
-  let processedMessage: string | undefined =
-    messageStr === null ? messageStr || undefined : (messageStr ?? message)
+  const { message = '' } = messageObj
+  const moderationTarget = messageObj.type === 'system' ? messageObj.moderationTarget : undefined
+  const [systemText, systemMessage] =
+    messageObj.type === 'system' ? messageObj.getSystemTextAndMessage() : []
+  const searchPattern =
+    (searchQuery &&
+      (typeof searchQuery === 'string'
+        ? new RegExp(regExpEscape(searchQuery), 'gi')
+        : searchQuery)) ||
+    undefined
+  if (moderationTarget && systemText)
+    return ['', parseModerationNotice(systemText, moderationTarget, searchPattern)]
 
-  if (messagePrefix) {
-    /* empty */
-  } else if (messageObj.type === 'system') {
-    messagePrefix = username || ''
-  } else {
-    messagePrefix = formatChatName(username, messageObj.displayName, showName)
-  }
+  let messagePrefix =
+    messageObj.type === 'chat'
+      ? formatChatName(messageObj.username, messageObj.displayName, showName)
+      : systemText || messageObj.username || ''
+  let processedMessage = messageObj.type === 'chat' ? message : systemMessage
 
   const isAction = isActionMessage(processedMessage)
   if (isAction && processedMessage) processedMessage = stripActionMessage(processedMessage)
@@ -171,13 +212,11 @@ export function parseFullMessage(
   const markIndices: CharIndex[] = []
 
   // Process search query
-  if (searchQuery) {
-    const regex =
-      typeof searchQuery === 'string' ? new RegExp(regExpEscape(searchQuery), 'gi') : searchQuery
+  if (searchPattern) {
     const fullText = processedMessage ? `${messagePrefix}: ${processedMessage}` : messagePrefix
     const extraPrefixLength = processedMessage ? 2 : 0 // Length of ": " after messagePrefix
-    for (const match of fullText.matchAll(regex)) {
-      const startIndex = (match.index || 0) - messagePrefix.length - extraPrefixLength // Adjust for "messagePrefix: "
+    for (const match of fullText.matchAll(searchPattern)) {
+      const startIndex = match.index - messagePrefix.length - extraPrefixLength
       const endIndex = startIndex + match[0].length
       markIndices.push({ index: startIndex, char: MarkType.HighlightStart, otherIndex: endIndex })
       markIndices.push({ index: endIndex, char: MarkType.HighlightEnd, otherIndex: startIndex })
@@ -201,7 +240,7 @@ export function parseFullMessage(
 
   // Process Twitch emotes
   const markedTwitchEmotes: { index: number; name: string; id?: string }[] = []
-  if (enableEmotes && messageObj) {
+  if (enableEmotes) {
     const twitchEmotes = messageObj.emotes
     if (twitchEmotes) {
       for (const {

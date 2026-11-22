@@ -1,4 +1,4 @@
-import { TwitchChatMessage } from '@/core/chat/twitch-msg'
+import { convertRawIrcMessagesToTwitchMessages, TwitchChatMessage } from '@/core/chat/twitch-msg'
 import { isActionMessage, parseFullMessage, stripActionMessage } from '@/renderer/src/core/chat-dom'
 import { describe, expect, it } from 'vitest'
 
@@ -47,6 +47,26 @@ describe('chat-dom parser', () => {
     })
 
     expect(segments?.some((s) => s.type === 'mention' && s.username === 'alice')).toBe(true)
+  })
+
+  it('preserves the username link when a search match crosses into the notice text', () => {
+    const [message] = convertRawIrcMessagesToTwitchMessages(
+      '@ban-duration=3600;tmi-sent-ts=1710000000000 :tmi.twitch.tv CLEARCHAT #channel :fixture_viewer'
+    )
+    const [prefix, segments] = parseFullMessage(message!, { searchQuery: 'wer has' })
+
+    expect(prefix).toBe('')
+    expect(segments?.[0]).toMatchObject({
+      type: 'mention',
+      username: 'fixture_viewer',
+      escaped: 'fixture_vie<mark>wer</mark>'
+    })
+    expect(
+      segments
+        ?.slice(1)
+        .map((segment) => segment.escaped)
+        .join('')
+    ).toBe('<mark> has</mark> been timed out for 1 hour')
   })
 
   it('highlights query matches', () => {

@@ -5,14 +5,18 @@
   import LinkPreview from '@/renderer/src/components/LinkPreview.svelte'
   import PreviewWindow from '@/renderer/src/components/PreviewWindow.svelte'
   import type { PreviewWindowContext } from '@/renderer/src/core/preview-window'
-  import { TwitchChatMessage } from '@/core/chat/twitch-msg'
+  import {
+    TwitchChatMessage,
+    TwitchSystemMessage,
+    type TwitchMessage
+  } from '@/core/chat/twitch-msg'
   import { UrlTracker } from '@/renderer/src/core/url-tracker'
   import type { TranscriptHandle } from '@/renderer/src/core/transcript-handle'
   import { settings, settingsReady, applyAppearance } from '@/renderer/src/state/settings.svelte'
   import { TimelineMap } from '@/utils/datastructs'
 
   let list: TranscriptHandle
-  let messages: TwitchChatMessage[] = $state.raw([])
+  let messages: TwitchMessage[] = $state.raw([])
   let following = $state(false)
   let width = $state(600)
   let interactions = 0
@@ -22,10 +26,12 @@
   const params = new URLSearchParams(location.search)
   const linkStates = params.has('linkStates')
   const contrast = params.has('contrast')
+  const moderation = params.has('moderation')
   const mentionColors = new TimelineMap<string, string>()
   mentionColors.set('viewer', '#800000', start)
   mentionColors.set('viewer', '#000080', start + 1000)
   mentionColors.set('redviewer', '#ff0000', start)
+  mentionColors.set('fixture_viewer', '#7fdcb8', start)
   let previewContext = $state.raw<PreviewWindowContext | null>(null)
   const variants = [
     'Hello  world! Repeated spaces  and Unicode 日本語 😀 @viewer',
@@ -77,6 +83,20 @@
               : variants[i % variants.length]!.replaceAll('INDEX', String(i))
           )
       )
+      if (moderation) {
+        messages = [
+          new TwitchSystemMessage(
+            '',
+            { 'ban-duration': '3600' },
+            start,
+            'CLEARCHAT',
+            'fixture',
+            'fixture_viewer'
+          ),
+          new TwitchSystemMessage('', {}, start + 1000, 'CLEARCHAT', 'fixture', 'unknownviewer'),
+          new TwitchSystemMessage('', {}, start + 2000, 'CLEARCHAT', 'fixture', undefined)
+        ]
+      }
       await tick()
       window.transcriptTest = {
         list: () => list,
@@ -151,7 +171,7 @@
           videoStartTime={start}
           elapsedTime={message.timestamp - start}
           presentationStore={store}
-          usernameColorTimelineMap={contrast ? mentionColors : undefined}
+          usernameColorTimelineMap={contrast || moderation ? mentionColors : undefined}
           bind:reloadServicesFunction={reloadServices[index]}
           onUsernameClick={(info) => {
             window.fixtureUsername = info.username

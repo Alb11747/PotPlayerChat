@@ -199,9 +199,12 @@ export function measureMessage(
         Math.max(0, presentation.badges.length - 1) * metrics.rem * 0.125,
       metrics.badgeSize
     )
-  const prefix =
-    plainPresentationText(presentation.prefix) +
-    (presentation.message.type === 'chat' || presentation.segments ? ': ' : '')
+  const moderationTarget =
+    presentation.message.type === 'system' && presentation.message.moderationTarget
+  const prefix = moderationTarget
+    ? ''
+    : plainPresentationText(presentation.prefix) +
+      (presentation.message.type === 'chat' || presentation.segments ? ': ' : '')
   if (presentation.message.type === 'chat') x += metrics.rem * 0.1
   text(
     prefix,
@@ -243,11 +246,14 @@ export function measureMessage(
           : 0
       // The amount has its own text metrics but shares the native inline-grid box.
       box(size.width + metrics.rem * 0.125 + amountWidth, size.height)
-    } else
+    } else {
+      if (moderationTarget && segment.type === 'mention') x += metrics.rem * 0.1
+      const weight = segment.type === 'mention' ? '700 ' : moderationTarget ? '500 ' : ''
       text(
         plainPresentationText(segment.escaped),
-        `${segment.type === 'mention' ? '700 ' : ''}${metrics.fontSize}px ${metrics.fontFamily}`
+        `${moderationTarget ? 'italic ' : ''}${weight}${metrics.fontSize}px ${metrics.fontFamily}`
       )
+    }
   }
   height += lineHeight + metrics.padding * 2
   if (inlinePreviews) {
