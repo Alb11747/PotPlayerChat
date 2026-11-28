@@ -69,6 +69,25 @@ describe('chat-dom parser', () => {
     ).toBe('<mark> has</mark> been timed out for 1 hour')
   })
 
+  it.each([
+    ['emote-only', 'This room is now in <mark>emote-only</mark> mode.'],
+    ['mode.', 'This room is now in emote-only <mark>mode.</mark>']
+  ])('highlights %j in the right place of a notice without a message', (query, expected) => {
+    const [message] = convertRawIrcMessagesToTwitchMessages(
+      '@msg-id=emote_only_on;tmi-sent-ts=1710000000000 :tmi.twitch.tv NOTICE #channel :x'
+    )
+    const [prefix, segments] = parseFullMessage(message!, { searchQuery: query })
+
+    expect(prefix).toBe(expected)
+    expect(segments).toBeUndefined()
+  })
+
+  it('highlights a chat name in the right place', () => {
+    const [prefix] = parseFullMessage(createChatMessage('hello'), { searchQuery: 'user' })
+
+    expect(prefix).toBe('DisplayName (<mark>user</mark>name)')
+  })
+
   it('highlights query matches', () => {
     const msg = createChatMessage('this should match')
     const [prefix, segments] = parseFullMessage(msg, {

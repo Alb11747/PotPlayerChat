@@ -211,12 +211,16 @@ export function parseFullMessage(
   }
   const markIndices: CharIndex[] = []
 
+  // Prefix marks get negative indices relative to the message start, which follows ": ".
+  // Without a message there is no separator, but a gap of 1 keeps a match that ends at
+  // the end of the prefix negative (index 0 would belong to the missing message).
+  const prefixGap = processedMessage ? 2 : 1
+
   // Process search query
   if (searchPattern) {
     const fullText = processedMessage ? `${messagePrefix}: ${processedMessage}` : messagePrefix
-    const extraPrefixLength = processedMessage ? 2 : 0 // Length of ": " after messagePrefix
     for (const match of fullText.matchAll(searchPattern)) {
-      const startIndex = match.index - messagePrefix.length - extraPrefixLength
+      const startIndex = match.index - messagePrefix.length - prefixGap
       const endIndex = startIndex + match[0].length
       markIndices.push({ index: startIndex, char: MarkType.HighlightStart, otherIndex: endIndex })
       markIndices.push({ index: endIndex, char: MarkType.HighlightEnd, otherIndex: startIndex })
@@ -355,7 +359,7 @@ export function parseFullMessage(
   for (const mark of markIndices) {
     if (mark.index < 0) {
       // Negative index means the mark is in the username
-      const index: number = mark.index + messagePrefix.length + 2 // Adjust for "messagePrefix: "
+      const index: number = mark.index + messagePrefix.length + prefixGap
       messagePrefix = messagePrefix.slice(0, index) + mark.char + messagePrefix.slice(index)
     } else if (processedMessage) {
       processedMessage =
