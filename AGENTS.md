@@ -5,6 +5,7 @@ with PotPlayer playback. Read `ARCHITECTURE.md` for process boundaries and data 
 changing the interface; it records the approved appearance and behavior.
 
 - Fix spelling errors.
+- Use fictional chat participant names, synthetic chat text, and fictional stream titles in committed tests and fixtures. Albert's own username and display name and real channel names are allowed. When adapting real data, preserve the details needed to reproduce the bug.
 - Install required dependencies when they are missing (`pnpm install --frozen-lockfile`).
 - Before committing, run `pnpm run typecheck` and ensure it passes.
 - After implementation, validation, and review are complete, prepare a Windows installer with `./build-and-install.ps1 -SkipInstall` (or `pnpm run build:win` if the local helper is unavailable). Report the installer path so installation does not require another build.

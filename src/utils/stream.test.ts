@@ -32,9 +32,9 @@ describe('parseStreamTitle', () => {
     expect(result?.streamer).toBe('streamer')
   })
 
-  it('parses the reported PotPlayer title with millisecond precision', () => {
+  it('parses a PotPlayer title with millisecond precision and emoji', () => {
     const result = parseStreamTitle(
-      '[2026-08-09T22-01-38.104Z] fobm4ster - 🔴DROPS🔴short and EARLY stream (kinda) VERY SHORT UNLIKE MY HEIGHT.ts'
+      '[2026-08-09T22-01-38.104Z] fobm4ster - 🔴Practice session (bonus round).ts'
     )
 
     expect(result?.startTime.toISOString()).toBe('2026-08-09T22:01:38.104Z')
