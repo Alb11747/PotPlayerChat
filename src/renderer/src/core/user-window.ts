@@ -17,7 +17,7 @@ export type UserWindowContext = {
   potplayerInfo: PotPlayerInfo
   initialMessages: TwitchMessage[]
   loadedMessages: TwitchMessage[]
-  focusMessage: (message: TwitchMessage) => void
+  focusMessage: (message: TwitchMessage) => void | Promise<boolean>
   onUsernameClick: (info: UsernameClickInfo) => void
   searchUsername: (username: string) => void
   searchRange?: {

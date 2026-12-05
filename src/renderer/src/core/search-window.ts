@@ -39,7 +39,7 @@ export type SearchContext = SearchOptions & {
   initialMessages: readonly TwitchMessage[]
   loadedMessages: readonly TwitchMessage[]
   sharedData?: SharedSearchData
-  focusMessage: (message: TwitchMessage) => void
+  focusMessage: (message: TwitchMessage) => void | Promise<boolean>
   onUsernameClick: (info: UsernameClickInfo) => void
 }
 

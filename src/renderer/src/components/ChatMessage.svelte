@@ -1,10 +1,11 @@
 <script lang="ts">
   import { isActionMessage, type Segment } from '@/renderer/src/core/chat-dom'
+  import { chatReferenceId, REPLY_REFERENCE_SYMBOL } from '../core/chat-reference'
   import { MessagePresentationStore, presentationOptions } from '../core/message-presentation'
   import type { TwitchMessage } from '@core/chat/twitch-msg'
 
   import type { TimelineMap } from '@/utils/datastructs'
-  import { onMount, untrack } from 'svelte'
+  import { onMount, untrack, type Snippet } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { UrlTracker, type LinkPreview } from '../core/url-tracker'
   import type { UsernameClickInfo } from '../core/username-click'
@@ -36,6 +37,7 @@
     searchQuery?: string | RegExp
     onUrlClick?: (url: string) => void
     onUsernameClick?: (info: UsernameClickInfo) => void
+    onReferenceClick?: (id: string, from: TwitchMessage) => boolean | Promise<boolean>
     enableLinkPreviews?: boolean
     enableEmotePreviews?: boolean
     enableEmotes?: boolean
@@ -56,6 +58,7 @@
     searchQuery,
     onUrlClick,
     onUsernameClick,
+    onReferenceClick,
     enableLinkPreviews: enableLinkPreviewsOverride,
     enableEmotePreviews: enableEmotePreviewsOverride,
     enableEmotes: enableEmotesOverride,
@@ -100,6 +103,26 @@
 
   const badgeInfo = $derived(message.type === 'chat' ? message.badgeInfo : undefined)
   const moderationTarget = $derived(message.type === 'system' && message.moderationTarget)
+  const referenceId = $derived(onReferenceClick ? chatReferenceId(message) : undefined)
+  let unavailableReference = $state.raw<TwitchMessage | null>(null)
+  let referenceAttempt = 0
+
+  async function activateReference(event: MouseEvent, id: string): Promise<void> {
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.detail && window.getSelection()?.toString()) return
+    const from = message
+    const attempt = ++referenceAttempt
+    let focused = false
+    try {
+      focused = (await onReferenceClick?.(id, from)) ?? false
+    } catch (error) {
+      console.error('Could not open the referenced chat message:', error)
+    }
+    if (attempt === referenceAttempt && from === message) {
+      unavailableReference = focused ? null : from
+    }
+  }
   const subscriberMonths = $derived(badgeInfo?.get('subscriber'))
   const options = $derived(
     presentationOptions({
@@ -240,8 +263,24 @@
   }
 </script>
 
+{#snippet referenceLink(id: string, label: string, content: Snippet, reply = false)}
+  <a
+    href={`#message-${encodeURIComponent(id)}`}
+    class="chat-reference"
+    class:reply-reference={reply}
+    aria-label={reply ? label : undefined}
+    title={label}
+    onclick={(event) => activateReference(event, id)}
+    onkeydown={(event) => {
+      if (event.key === 'Enter') event.stopPropagation()
+    }}
+    onauxclick={(event) => event.preventDefault()}>{@render content()}</a
+  >
+{/snippet}
+
 <div
   bind:this={chatMessageElement}
+  id={`message-${encodeURIComponent(message.getId())}`}
   class="chat-message"
   class:first-message={message.type === 'chat' && message.firstMsg === '1'}
   data-timestamp={message.timestamp}
@@ -252,6 +291,15 @@
     >
   {/if}
   {#if message.type === 'chat'}
+    {#if referenceId}
+      {#snippet replySymbol()}{REPLY_REFERENCE_SYMBOL}{/snippet}
+      {@render referenceLink(
+        referenceId,
+        message.replyParentMsgId ? 'Go to replied-to message' : 'Go to thread starter',
+        replySymbol,
+        true
+      )}
+    {/if}
     {#if enableBadges && badges.length > 0}
       <span class="chat-badges">
         {#each badges as [badgeId, badge] (badgeId)}
@@ -297,7 +345,13 @@
     </span>
   {:else if !moderationTarget}
     <span data-message-part="prefix" class="chat-system whitespace-pre-wrap text-system"
-      >{#if parsedMessageSegments}
+      >{#if referenceId}
+        {#snippet notice()}
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {@html escapedMessagePrefix}
+        {/snippet}
+        {@render referenceLink(referenceId, 'Go to deleted message', notice)}
+      {:else if parsedMessageSegments}
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html escapedMessagePrefix + ': '}
       {:else}
@@ -386,6 +440,11 @@
         </span>
       {/each}
     </span>
+  {/if}
+  {#if referenceId}
+    <span role="status" class="reference-status"
+      >{unavailableReference === message ? ' Original message is unavailable.' : ''}</span
+    >
   {/if}
   {#if settings.interface.enableInlineImagePreviews && inlineUrlSegments.length > 0}
     <div class="inline-image-previews">
@@ -482,9 +541,25 @@
     margin: 0;
   }
   .chat-url:focus-visible,
+  .chat-reference:focus-visible,
   .chat-username:focus-visible {
     outline: 2px solid var(--deck-accent);
     outline-offset: 2px;
+  }
+  .chat-reference {
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .reply-reference {
+    color: var(--deck-accent);
+    margin-inline-end: 0.25rem;
+    text-decoration: none;
+  }
+
+  .reference-status {
+    color: var(--deck-muted);
   }
   .chat-url.seen {
     color: var(--chat-link-seen-color);

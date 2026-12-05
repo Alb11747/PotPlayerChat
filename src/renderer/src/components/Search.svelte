@@ -19,6 +19,7 @@
   import { UrlTracker } from '../core/url-tracker'
   import { settings } from '../state/settings.svelte'
   import ChatMessage from './ChatMessage.svelte'
+  import { findReferencedMessage } from '../core/chat-reference'
 
   let { context, earlyInput }: { context: SearchContext; earlyInput?: HTMLInputElement } = $props()
 
@@ -444,6 +445,19 @@
     context.focusMessage(message)
   }
 
+  function focusChatReference(id: string): boolean | Promise<boolean> {
+    const target = findReferencedMessage(
+      id,
+      renderedMessages,
+      browsingMessages,
+      messages,
+      context.initialMessages,
+      context.loadedMessages
+    )
+    if (!target) return false
+    return context.focusMessage(target) ?? true
+  }
+
   function handleKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape' && !event.isComposing) window.close()
   }
@@ -562,6 +576,7 @@
                 usernameColorTimelineMap={renderedContext?.timeline ?? undefined}
                 searchQuery={renderedContext?.pattern}
                 onUsernameClick={context.onUsernameClick}
+                onReferenceClick={focusChatReference}
                 onUrlClick={handleUrlClick}
                 bind:reloadServicesFunction={reloadServicesFunctionMap[i]}
               />

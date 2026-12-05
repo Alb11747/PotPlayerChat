@@ -19,6 +19,12 @@ for (const scenario of ['initial', 'late', 'missing']) {
 }
 
 for (const popup of ['search', 'user']) {
+  test(`${popup} sends a reply reference to the original chat message`, async ({ page }) => {
+    await page.goto(`/?popup=${popup}&reference`)
+    await page.getByRole('link', { name: 'Go to replied-to message' }).click()
+    await expect.poll(() => page.evaluate(() => window.fixtureUrl)).toBe('popup-599')
+  })
+
   for (const offset of [1, -1]) {
     test(`${popup} renders the captured ${offset > 0 ? 'positive' : 'negative'} global and session offsets`, async ({
       page

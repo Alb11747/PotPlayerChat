@@ -20,6 +20,8 @@ Improve username contrast is enabled by default under Appearance and updates all
 
 Normal username activation opens the profile; Alt activation searches the bare username. Search and profile windows carry their source recording and message context. Returning to a historical message does not seek PotPlayer: chat displays that history until Return to playback is activated.
 
+Twitch replies and single-message deletion notices link to the original chat message by ID. Search and profile references return to that message in the main chat. An unavailable original shows a message beside the reference.
+
 Original hover is the default preview mode. It follows the pointer, honors placement and sticky preferences, and contains no action or close buttons. Larger on click opens independent, non-modal native preview windows; Control activation opens them in either mode when previews are enabled. Inline-image click preferences remain separate.
 
 Preview windows use the same one-time popup context registry as Search and profiles. Only exact packaged or development renderer routes are allowed; lifetime belongs to the source window. Closing a preview restores its trigger focus when the trigger still exists.

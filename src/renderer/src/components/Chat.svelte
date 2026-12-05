@@ -10,6 +10,7 @@
   import { isEqualMessageBoundary, playbackMessageWindow } from '@/renderer/src/core/chat-view'
   import { openSearchPopup, type SearchOptions } from '@/renderer/src/core/search-window'
   import { SharedSearchDataCache } from '@/renderer/src/core/search-data'
+  import { findReferencedMessage } from '../core/chat-reference'
   import { selectSearchPreview, type SearchPreview } from '../core/search-preview'
   import { getUsernameClickAction, type UsernameClickInfo } from '../core/username-click'
   import { openUserPopup } from '../core/user-window'
@@ -236,6 +237,7 @@
       navigationGeneration++
       selectionNonce = ++potPlayerSelectionNonce
       scrollToBottom = true
+      messages = []
     }
     selectedPotplayerInfo = newSelectedPotplayerInstanceInfo
     settings.chat._sessionTimestampOffset = getSessionTimestampOffsetByTitle(
@@ -405,24 +407,26 @@
     }
   })
 
-  function onFocusMessage(message: TwitchMessage): void {
-    showSettings = false
-    window.focus()
-    if (!vlistRef) return
+  function onFocusMessage(message: TwitchMessage): boolean {
+    if (!vlistRef) return false
     const messageId = message.getId()
     const messageIndex = messages.findIndex((m) => m.getId() === messageId)
-    if (messageIndex === -1) return
+    if (messageIndex === -1) return false
+    window.focus()
     scrollToBottom = false
     vlistRef.scrollToIndex(messageIndex, { align: 'center' })
+    return true
   }
 
-  function setPotPlayerInstance(instanceInfo: PotPlayerInstance | PotPlayerInfo | null): void {
+  function setPotPlayerInstance(
+    instanceInfo: PotPlayerInstance | PotPlayerInfo | null
+  ): Promise<PotPlayerInfo | null> {
     viewingHistory = false
     navigationGeneration++
     const currentSelectionNonce = ++potPlayerSelectionNonce
     instanceUpdateNonce++
     const isCurrent = (): boolean => currentSelectionNonce === potPlayerSelectionNonce
-    changingPotPlayerPromise = (async (): Promise<PotPlayerInfo | null> => {
+    const selection = (async (): Promise<PotPlayerInfo | null> => {
       const instance = $state.snapshot(instanceInfo)
       const hwnd = instance?.hwnd
 
@@ -452,10 +456,11 @@
       await updateChatMessages(currentSelectedPotPlayerInfo)
       return currentSelectedPotPlayerInfo
     })()
+    changingPotPlayerPromise = selection
 
     void (async () => {
       try {
-        await changingPotPlayerPromise
+        await selection
       } finally {
         if (currentSelectionNonce === potPlayerSelectionNonce) changingPotPlayerPromise = null
       }
@@ -465,6 +470,7 @@
         if (isCurrent() && updateNonce === instanceUpdateNonce) potplayerInstances = instances
       }
     })()
+    return selection
   }
 
   type PopupSource = {
@@ -539,29 +545,41 @@
       )
   }
 
-  async function focusSourceMessage(message: TwitchMessage, source: PopupSource): Promise<void> {
+  async function focusChatReference(id: string, from: TwitchMessage): Promise<boolean> {
+    if (changingPotPlayerPromise || !messages.includes(from)) return false
+    const loaded = chatService.getLoadedMessages()
+    const target = findReferencedMessage(id, messages, loaded)
+    return target ? focusChatMessage(target, loaded) : false
+  }
+
+  async function focusSourceMessage(message: TwitchMessage, source: PopupSource): Promise<boolean> {
+    if (changingPotPlayerPromise) return false
     if (
       selectedPotplayerInfo?.hwnd !== source.potplayerInfo.hwnd ||
       selectedPotplayerInfo?.title !== source.potplayerInfo.title
     ) {
-      setPotPlayerInstance(source.potplayerInfo)
+      const selection = setPotPlayerInstance(source.potplayerInfo)
       const selectionNonce = potPlayerSelectionNonce
-      const selected = await changingPotPlayerPromise
+      const selected = await selection
       if (
         selectionNonce !== potPlayerSelectionNonce ||
         selected?.hwnd !== source.potplayerInfo.hwnd ||
         selected?.title !== source.potplayerInfo.title
       )
-        return
+        return false
     }
+    return focusChatMessage(message, source.loadedMessages, source.initialMessages)
+  }
+
+  async function focusChatMessage(
+    message: TwitchMessage,
+    ...historySources: TwitchMessage[][]
+  ): Promise<boolean> {
     // Search can expose messages outside the current playback window. Keep this
     // bounded history slice visible until the user explicitly resumes playback.
     if (!messages.some((item) => item.getId() === message.getId())) {
       const history = new Map(
-        [...source.loadedMessages, ...source.initialMessages, message].map((item) => [
-          item.getId(),
-          item
-        ])
+        [...historySources.flat(), message].map((item) => [item.getId(), item])
       )
       const ordered = [...history.values()].sort((a, b) => a.timestamp - b.timestamp)
       const index = ordered.findIndex((item) => item.getId() === message.getId())
@@ -573,7 +591,7 @@
     viewingHistory = true
     showSettings = false
     await tick()
-    if (generation === navigationGeneration) onFocusMessage(message)
+    return generation === navigationGeneration && onFocusMessage(message)
   }
 
   // Handle keyboard shortcuts
@@ -790,6 +808,7 @@
             {urlTracker}
             usernameColorTimelineMap={chatService.usernameColorTimelineMap}
             onUsernameClick={handleUsernameClick}
+            onReferenceClick={focusChatReference}
             bind:reloadServicesFunction={reloadServicesFunctionMap[i]}
           />
         {/snippet}

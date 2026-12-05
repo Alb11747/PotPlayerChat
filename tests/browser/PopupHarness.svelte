@@ -30,6 +30,9 @@
           : `Message ${i} ${i % 2 ? 'odd' : 'even'} ${'ordinary text '.repeat(i % 5)} ${i % 7 === 0 ? 'FixtureBase' : ''}`
       )
   )
+  if (new URLSearchParams(location.search).has('reference')) {
+    messages[focusedIndex]!.tags['reply-parent-msg-id'] = `popup-${focusedIndex - 1}`
+  }
   if (idScenario && idScenario !== 'missing') {
     messages[idScenario === 'late' ? 0 : focusedIndex - 1]!.tags['user-id'] = '123456'
   }

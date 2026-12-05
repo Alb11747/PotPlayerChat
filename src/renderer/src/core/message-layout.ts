@@ -7,6 +7,7 @@ import {
   type LayoutCursor
 } from '@chenglou/pretext'
 import type { MessagePresentation } from './message-presentation'
+import { chatReferenceId, REPLY_REFERENCE_SYMBOL } from './chat-reference'
 import type { UrlTracker } from './url-tracker'
 
 export interface MessageMetrics {
@@ -192,6 +193,10 @@ export function measureMessage(
   if (presentation.timestamp) {
     text(presentation.timestamp, `${metrics.timestampSize}px ${metrics.fontFamily}`)
     x += metrics.rem * 0.125
+  }
+  if (presentation.message.type === 'chat' && chatReferenceId(presentation.message)) {
+    text(REPLY_REFERENCE_SYMBOL, `${metrics.fontSize}px ${metrics.fontFamily}`)
+    x += metrics.rem * 0.25
   }
   if (presentation.badges.length)
     box(

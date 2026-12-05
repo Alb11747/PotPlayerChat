@@ -1,6 +1,57 @@
 import { expect, test } from '@playwright/test'
 import type {} from './fixture'
 
+test('reply and deletion references jump to the exact original outside the playback window', async ({
+  page
+}) => {
+  await page.goto('/?main&references')
+  const returnToPlayback = page.getByRole('button', { name: 'Return to playback', exact: true })
+  const reply = page.locator('[data-transcript-key="main-197"]')
+  const missing = page.locator('[data-transcript-key="main-196"]')
+
+  await missing.getByRole('link', { name: 'Go to replied-to message' }).click()
+  await expect(missing.getByRole('status')).toHaveText('Original message is unavailable.')
+  await expect(returnToPlayback).not.toBeVisible()
+
+  await reply.getByRole('link', { name: 'Go to replied-to message' }).click()
+  await expect(page.locator('[data-transcript-key="main-0"]')).toBeInViewport()
+  await expect(returnToPlayback).toBeVisible()
+
+  await returnToPlayback.click()
+  await page
+    .getByRole('link', { name: 'A message from viewer was deleted: "Removed fixture message"' })
+    .press('Enter')
+  await expect(page.locator('[data-transcript-key="main-1"]')).toBeInViewport()
+  await expect(returnToPlayback).toBeVisible()
+})
+
+test('an outgoing reply cannot enter history while a recording switch is pending', async ({
+  page
+}) => {
+  await page.goto('/?main&references')
+  const reply = page.locator('[data-transcript-key="main-197"]')
+  await expect(reply).toBeVisible()
+  await page.evaluate(() => {
+    window.fixturePlayers!.holdMetadata('Other recording')
+    window.fixturePlayers!.instances([
+      { hwnd: 1 as never, pid: 1, title: 'Fixture recording', selected: true },
+      { hwnd: 2 as never, pid: 2, title: 'Other recording' }
+    ])
+  })
+  const other = page.getByRole('tab', { name: 'Other recording', exact: true })
+  await other.click()
+  await expect
+    .poll(() => page.evaluate(() => window.fixturePlayers!.metadataRequests))
+    .toContain('Other recording')
+  await reply.getByRole('link', { name: 'Go to replied-to message' }).click()
+  await expect(reply.getByRole('status')).toHaveText('Original message is unavailable.')
+  await page.evaluate(() => window.fixturePlayers!.releaseMetadata('Other recording'))
+  await expect(other).toHaveAttribute('aria-selected', 'true')
+  await expect(
+    page.getByRole('button', { name: 'Return to playback', exact: true })
+  ).not.toBeVisible()
+})
+
 test('changing the log source leaves a captured history view without a playback event', async ({
   page
 }) => {

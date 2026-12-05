@@ -22,6 +22,7 @@
   import LinkPreview from './LinkPreview.svelte'
   import Icon from './Icon.svelte'
   import { formatChatName } from '../core/chat-name'
+  import { findReferencedMessage } from '../core/chat-reference'
 
   let { context }: { context: UserWindowContext } = $props()
 
@@ -185,6 +186,18 @@
       return
     if (window.getSelection()?.toString()) return
     context.focusMessage(message)
+  }
+
+  function focusChatReference(id: string): boolean | Promise<boolean> {
+    const target = findReferencedMessage(
+      id,
+      messages,
+      chatService.getLoadedMessages(),
+      context.initialMessages,
+      context.loadedMessages
+    )
+    if (!target) return false
+    return context.focusMessage(target) ?? true
   }
 
   function handleUrlClick(url: string): void {
@@ -354,6 +367,7 @@
                   {urlTracker}
                   usernameColorTimelineMap={chatService.usernameColorTimelineMap}
                   onUsernameClick={context.onUsernameClick}
+                  onReferenceClick={focusChatReference}
                   onUrlClick={handleUrlClick}
                   bind:reloadServicesFunction={reloadServicesFunctionMap[index]}
                 />
