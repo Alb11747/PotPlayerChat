@@ -235,9 +235,9 @@ export class TwitchSystemMessage extends TwitchBaseMessage {
         return ['All chat messages have been cleared', undefined]
       }
     } else if (this.command === 'CLEARMSG') {
-      const login = this.tags['login'] || 'Unknown'
-      const msg = this.message || ''
-      return [`A message from ${login} was deleted: "${msg}"`, undefined]
+      const login = this.tags['login']
+      const author = login ? ` from ${login}` : ''
+      return [`A message${author} was deleted: "${this.message || ''}"`, undefined]
     } else if (this.command === 'GLOBALUSERSTATE') {
       const displayName = this.tags['display-name'] || 'Unknown'
       const color = this.tags['color'] || 'no color'
@@ -624,14 +624,31 @@ export function convertTwitchMessagesToRawIrcMessages(messages: TwitchMessage[])
 }
 
 export function convertRawIrcMessagesToTwitchMessages(rawData: string): TwitchMessage[] {
-  const messages: TwitchMessage[] = []
-
-  for (const msg of parseIrcMessages(rawData)) {
-    if (!msg) continue
-    messages.push(convertIrcMessageToTwitchMessage(msg))
+  const parsed = parseIrcMessages(rawData)
+  const deletionsByTarget = new Map<string, IrcMessage[]>()
+  for (const message of parsed) {
+    if (message.command !== 'CLEARMSG' || message.tags.get('login')) continue
+    const target = message.tags.get('target-msg-id')
+    if (!target) continue
+    const deletions = deletionsByTarget.get(target)
+    if (deletions) deletions.push(message)
+    else deletionsByTarget.set(target, [message])
   }
 
-  return messages
+  if (deletionsByTarget.size > 0) {
+    // Rustlog's raw export can omit the login. Resolve only the exact target IDs within this batch.
+    for (const { command, tags, username } of parsed) {
+      const id = tags.get('id')
+      if (command !== 'PRIVMSG' || !id || !username) continue
+      const deletions = deletionsByTarget.get(id)
+      if (!deletions) continue
+      for (const deletion of deletions) deletion.tags.set('login', username)
+      deletionsByTarget.delete(id)
+      if (deletionsByTarget.size === 0) break
+    }
+  }
+
+  return parsed.map(convertIrcMessageToTwitchMessage)
 }
 
 export function convertIrcMessageToTwitchMessage(msg: IrcMessage): TwitchMessage {
