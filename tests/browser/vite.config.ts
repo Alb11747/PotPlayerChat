@@ -2,14 +2,16 @@ import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
-import { tmpdir } from 'node:os'
 import { readFileSync } from 'node:fs'
+import { getBrowserTestEnv } from './env'
+
+const { tempRoot, port } = getBrowserTestEnv(resolve('.'))
 
 export default defineConfig({
   root: resolve('tests/browser'),
-  cacheDir: resolve(tmpdir(), 'potplayerchat-browser-vite'),
+  cacheDir: resolve(tempRoot, 'vite'),
   build: {
-    outDir: resolve(tmpdir(), 'potplayerchat-browser-build'),
+    outDir: resolve(tempRoot, 'build'),
     emptyOutDir: true,
     rollupOptions: {
       input: {
@@ -43,6 +45,6 @@ export default defineConfig({
       '@': resolve('src')
     }
   },
-  server: { host: '127.0.0.1', port: 5198, strictPort: true, fs: { allow: [resolve('.')] } },
-  preview: { host: '127.0.0.1', port: 5198, strictPort: true }
+  server: { host: '127.0.0.1', port, strictPort: true, fs: { allow: [resolve('.')] } },
+  preview: { host: '127.0.0.1', port, strictPort: true }
 })

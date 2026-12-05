@@ -1,0 +1,28 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "resources/icon.png",
+  "scripts": [
+    {
+      "name": "Dev",
+      "command": "pnpm run dev",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test"
+    },
+    {
+      "name": "Browser Tests",
+      "command": "pnpm run test:browser",
+      "icon": "test"
+    },
+    {
+      "name": "Setup Worktree",
+      "command": "node scripts/setup-worktree.mts",
+      "icon": "configure",
+      "runOnWorktreeCreate": true
+    }
+  ]
+}
