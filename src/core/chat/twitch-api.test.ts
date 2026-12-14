@@ -65,3 +65,61 @@ describe('Twitch user ID lookup', { timeout: 30000 }, () => {
     })
   })
 })
+
+describe('Twitch emote loading', { timeout: 30000 }, () => {
+  it('does not hand out a channel before every emote provider has loaded', async () => {
+    const { Collection, EmoteFetcher } = await import('@mkody/twitch-emoticons')
+    type Channels = Map<number | null, { emotes: InstanceType<typeof Collection> }>
+    const addEmote = (
+      fetcher: InstanceType<typeof EmoteFetcher>,
+      id: number | undefined,
+      code: string
+    ): void => {
+      const channels = fetcher.channels as unknown as Channels
+      let channel = channels.get(id ?? null)
+      if (!channel) channels.set(id ?? null, (channel = { emotes: new Collection() }))
+      channel.emotes.set(code, { code, toObject: () => ({ code }) })
+    }
+    let releaseBttv!: () => void
+    const bttv = new Promise<void>((resolve) => (releaseBttv = resolve))
+    // The first provider registers the channel; a slower one fills it in later.
+    vi.spyOn(EmoteFetcher.prototype, 'fetchTwitchEmotes').mockImplementation(async function (
+      this: InstanceType<typeof EmoteFetcher>,
+      id?: number
+    ) {
+      addEmote(this, id, id ? 'ChannelTwitch' : 'GlobalTwitch')
+      return new Collection()
+    })
+    vi.spyOn(EmoteFetcher.prototype, 'fetchBTTVEmotes').mockImplementation(async function (
+      this: InstanceType<typeof EmoteFetcher>,
+      id?: number
+    ) {
+      if (id) await bttv
+      addEmote(this, id, id ? 'ChannelBttv' : 'GlobalBttv')
+      return new Collection()
+    })
+    vi.spyOn(EmoteFetcher.prototype, 'fetchSevenTVEmotes').mockResolvedValue(new Collection())
+    vi.spyOn(EmoteFetcher.prototype, 'fetchFFZEmotes').mockResolvedValue(new Collection())
+    const { TwitchEmoteService } = await import('./twitch-api')
+
+    const first = TwitchEmoteService.getEmotes(1)
+    await vi.waitFor(() => expect(EmoteFetcher.prototype.fetchBTTVEmotes).toHaveBeenCalledWith(1))
+    let secondDone = false
+    const second = TwitchEmoteService.getEmotes(1).then((emotes) => {
+      secondDone = true
+      return emotes
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(secondDone).toBe(false)
+
+    releaseBttv()
+    for (const emotes of [await first, await second]) {
+      expect([...emotes!.keys()].sort()).toEqual([
+        'ChannelBttv',
+        'ChannelTwitch',
+        'GlobalBttv',
+        'GlobalTwitch'
+      ])
+    }
+  })
+})

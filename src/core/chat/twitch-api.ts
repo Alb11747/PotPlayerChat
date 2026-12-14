@@ -247,6 +247,13 @@ export namespace TwitchEmoteService {
   }
   const createChannel = (currentFetcher: EmoteFetcher, channelId: number | null): Channel =>
     new Channel(currentFetcher, (channelId ?? null) as unknown as number)
+  // The fetcher registers a channel as soon as its first provider responds, so an existing
+  // channel can still be missing other providers' emotes (and merged globals). Callers would
+  // keep that partial collection, which is then filled in place where cached parses cannot
+  // see it. Only report a channel once its whole load has finished.
+  const loaded = new Set<ChannelKey>()
+  const isLoaded = (currentFetcher: EmoteFetcher, channelId?: number | null): boolean =>
+    loaded.has(channelKey(channelId)) && hasChannel(currentFetcher, channelId)
   const emoteToObject = (emote: Emote): EmoteObject =>
     (emote as unknown as { toObject: () => EmoteObject }).toObject()
 
@@ -259,10 +266,10 @@ export namespace TwitchEmoteService {
     const fetcher = await fetcherPromise
     if (!fetcher) return
 
-    if (hasChannel(fetcher, channelId)) return
+    if (isLoaded(fetcher, channelId)) return
 
     await lock.acquire(String(channelId ?? 'global'), async () => {
-      if (hasChannel(fetcher, channelId)) return
+      if (isLoaded(fetcher, channelId)) return
 
       // Load cached emotes
       const cachedEmotesObjects = await loadTTLSetting<CacheValue>(
@@ -273,7 +280,7 @@ export namespace TwitchEmoteService {
       if (cachedEmotesObjects) {
         try {
           await lock.acquire(`emotes-${channelId}`, () => {
-            if (hasChannel(fetcher, channelId)) return
+            if (isLoaded(fetcher, channelId)) return
             const cachedEmotes = fetcher.fromObject(cachedEmotesObjects)
             for (const [i, emote] of cachedEmotesObjects.entries())
               if ('zeroWidth' in emote && emote.zeroWidth)
@@ -289,19 +296,20 @@ export namespace TwitchEmoteService {
               for (const emote of cachedEmotes) channel.emotes.set(emote.code, emote)
               setChannel(fetcher, channelId ?? null, channel)
             }
+            loaded.add(channelKey(channelId))
           })
         } catch (error) {
           console.error('Failed to load emote cache:', error, cachedEmotesObjects)
         }
-        if (hasChannel(fetcher, channelId)) return
+        if (isLoaded(fetcher, channelId)) return
       }
 
       let loadGlobalEmotesPromise: Promise<unknown> | undefined = undefined
       let loadChannelEmotesPromise: Promise<unknown> | undefined = undefined
 
-      if (!hasChannel(fetcher, null)) {
+      if (!isLoaded(fetcher, null)) {
         loadGlobalEmotesPromise = lock.acquire('global-emotes', async () => {
-          if (hasChannel(fetcher, null)) return
+          if (isLoaded(fetcher, null)) return
           try {
             await logTime('Fetching global emotes', () =>
               Promise.all([
@@ -325,14 +333,15 @@ export namespace TwitchEmoteService {
             console.error('Failed to fetch global emotes:', error)
             setChannel(fetcher, null, createChannel(fetcher, null))
           }
+          loaded.add(GLOBAL_CHANNEL_KEY)
           saveCache(null)
         })
       }
 
       if (channelId !== undefined) {
-        if (hasChannel(fetcher, channelId)) return
+        if (isLoaded(fetcher, channelId)) return
         loadChannelEmotesPromise = lock.acquire(`emotes-${channelId}`, async () => {
-          if (hasChannel(fetcher, channelId)) return
+          if (isLoaded(fetcher, channelId)) return
           try {
             await logTime(`Fetching channel emotes for channel ${channelId}`, () =>
               Promise.all([
@@ -370,6 +379,7 @@ export namespace TwitchEmoteService {
             }
           }
 
+          loaded.add(channelKey(channelId))
           saveCache(channelId)
         })
       }
@@ -393,8 +403,11 @@ export namespace TwitchEmoteService {
         deleteChannel(fetcher, channelId)
         deleteChannel(fetcher, null)
       }
+      loaded.delete(channelKey(channelId))
+      loaded.delete(GLOBAL_CHANNEL_KEY)
     } else {
       fetcher?.channels.clear()
+      loaded.clear()
     }
     if (persist) saveCache(channelId ?? null)
   }
