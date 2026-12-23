@@ -38,6 +38,8 @@ export type SearchContext = SearchOptions & {
   preview?: SearchPreview
   initialMessages: readonly TwitchMessage[]
   loadedMessages: readonly TwitchMessage[]
+  /** Whether loadedMessages covers all of searchRange without gaps. */
+  loadedRangeComplete?: boolean
   sharedData?: SharedSearchData
   focusMessage: (message: TwitchMessage) => void | Promise<boolean>
   onUsernameClick: (info: UsernameClickInfo) => void

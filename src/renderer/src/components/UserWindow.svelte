@@ -127,7 +127,10 @@
       try {
         const { startTime, endTime } = searchRange
 
-        if (!isRangeInMessages(context.initialMessages, startTime, endTime)) {
+        if (context.loadedRangeComplete) {
+          // The source window already holds the whole range. Take only its mention colors.
+          await chatService.updateMessageDataCooperatively(context.loadedMessages)
+        } else if (!isRangeInMessages(context.initialMessages, startTime, endTime)) {
           await chatService.updateVideoInfo(potplayerInfo, 0)
           const loadedMessages = await chatService.getMessagesBetweenTimes(startTime, endTime)
           loadMessages(getMessagesFromUser(loadedMessages, context.username))

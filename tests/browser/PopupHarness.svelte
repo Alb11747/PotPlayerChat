@@ -30,6 +30,17 @@
           : `Message ${i} ${i % 2 ? 'odd' : 'even'} ${'ordinary text '.repeat(i % 5)} ${i % 7 === 0 ? 'FixtureBase' : ''}`
       )
   )
+  // Main-window history, complete or with a gap in the middle, with messages that mention another colored user.
+  const loaded = new URLSearchParams(location.search).get('loaded')
+  if (loaded) {
+    messages.forEach((message, i) => {
+      if (i % 2 === 0) message.message = `Message ${i} @friend`
+      else {
+        message.username = 'friend'
+        message.tags['color'] = i < 500 ? '#ff8080' : '#80ff80'
+      }
+    })
+  }
   if (new URLSearchParams(location.search).has('reference')) {
     messages[focusedIndex]!.tags['reply-parent-msg-id'] = `popup-${focusedIndex - 1}`
   }
@@ -43,8 +54,11 @@
     this.currentPotPlayerInfo = info
     return true
   }
-  ChatService.prototype.getMessagesBetweenTimes = async () => {
+  window.fixtureFullHistoryCalls = 0
+  ChatService.prototype.getMessagesBetweenTimes = async function () {
+    window.fixtureFullHistoryCalls!++
     await history
+    this.updateMessageData(messages)
     return messages
   }
   const context: SearchContext & UserWindowContext = {
@@ -74,7 +88,13 @@
     initialMessages: idScenario
       ? [messages[focusedIndex - 1]!]
       : messages.slice(focusedIndex - 100, focusedIndex + 100),
-    loadedMessages: count > 1000 ? messages : [],
+    loadedMessages:
+      loaded === 'partial'
+        ? [...messages.slice(0, 100), ...messages.slice(400)]
+        : loaded || count > 1000
+          ? messages
+          : [],
+    loadedRangeComplete: loaded === 'full',
     searchRange: { startTime: start, endTime: start + (count - 1) * 1000 },
     focusMessage: (message) => {
       window.fixtureUrl = message.getId()

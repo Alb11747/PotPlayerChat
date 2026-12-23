@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import type {} from './fixture'
 
 for (const scenario of ['initial', 'late', 'missing']) {
@@ -156,3 +156,32 @@ test('large search histories keep their opener responsive while heights and emot
   ).toBeLessThan(100)
   await popup.close()
 })
+
+for (const popup of ['search', 'user']) {
+  for (const loaded of ['full', 'partial']) {
+    test(`${popup} ${loaded === 'full' ? 'reuses full' : 'completes partial'} main-window history`, async ({
+      page
+    }) => {
+      await page.goto(`/?popup=${popup}&loaded=${loaded}`)
+      await page.waitForFunction(() => window.fixtureReady)
+      if (popup === 'search') await page.getByRole('searchbox').fill('viewer')
+      await page.evaluate(() => window.resolveFixtureHistory!())
+      await expect(
+        popup === 'search' ? page.getByRole('status').first() : page.locator('.history-count')
+      ).toHaveText(popup === 'search' ? '500 results' : '500')
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+      const mention = (id: number): Locator =>
+        page.locator(`[data-transcript-key="popup-${id}"] .chat-text .chat-username`)
+      // Scroll to rows that mount after loading; rows already on screen keep their colors.
+      const viewport = page.locator('.virtual-transcript')
+      await viewport.dispatchEvent('pointerdown')
+      await viewport.evaluate((node) => (node.scrollTop = 0))
+      await expect(mention(2)).toHaveCSS('color', 'rgb(255, 128, 128)')
+      await viewport.evaluate((node) => (node.scrollTop = node.scrollHeight))
+      await expect(mention(998)).toHaveCSS('color', 'rgb(128, 255, 128)')
+      expect(await page.evaluate(() => window.fixtureFullHistoryCalls)).toBe(
+        loaded === 'full' ? 0 : 1
+      )
+    })
+  }
+}

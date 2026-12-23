@@ -231,6 +231,26 @@ describe('playback chat loading', () => {
     expect(chat.state.state).toBe('loaded')
   })
 
+  it('reports a range as complete only when every finished day in it is loaded', async () => {
+    const chat = service()
+    const start = noon - day
+    const ends = [message('first', start), message('last', start + 60 * 60 * 1000)]
+    const fetch = vi
+      .spyOn(JustLogAPI.prototype, 'getChannelLogsByDate')
+      .mockResolvedValue({ messages: ends })
+    await chat.updateVideoInfo(info(start), -1)
+    // Two prefetched windows can bracket a range that was never loaded.
+    chat.currentChatData = ends
+    expect(chat.hasCompleteRange(start, start + 60 * 60 * 1000)).toBe(false)
+    await chat.loadChat()
+    expect(chat.hasCompleteRange(start, start + 60 * 60 * 1000)).toBe(true)
+    expect(chat.hasCompleteRange(start - day, start)).toBe(false)
+    // The current day can still grow.
+    await chat.updateVideoInfo(info(), 0)
+    expect(chat.hasCompleteRange(noon, noon + 60 * 60 * 1000)).toBe(false)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('combines a cached prior day and a newly requested day', async () => {
     const chat = service()
     const first = message('first', noon - day)

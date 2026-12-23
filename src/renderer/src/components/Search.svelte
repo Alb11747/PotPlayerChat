@@ -309,7 +309,10 @@
       signal.throwIfAborted()
 
       const { startTime, endTime } = searchRange
-      if (!isRangeInMessages(context.initialMessages, startTime, endTime)) {
+      if (
+        !context.loadedRangeComplete &&
+        !isRangeInMessages(context.initialMessages, startTime, endTime)
+      ) {
         await chatService.updateVideoInfo(potplayerInfo, 0)
         signal.throwIfAborted()
         const loaded = await chatService.getMessagesBetweenTimes(startTime, endTime)

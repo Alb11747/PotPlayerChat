@@ -277,6 +277,21 @@ export class ChatService {
     }
   }
 
+  /**
+   * Publish the loaded days and report whether they fully cover a range. The first and last
+   * messages cannot prove that: prefetched windows can leave a gap between them.
+   */
+  public hasCompleteRange(startTime: number, endTime: number): boolean {
+    const channel = this.currentPotPlayerInfo?.channel
+    return (
+      !!channel &&
+      this.loadChatCached() &&
+      this.generateDatesInRange(new Date(startTime), new Date(endTime)).every(
+        (date) => this.chatCache.get(this.getCacheKey(channel, date))?.complete
+      )
+    )
+  }
+
   private isCacheFresh(cacheKey: string): boolean {
     const cached = this.chatCache.get(cacheKey)
     return (

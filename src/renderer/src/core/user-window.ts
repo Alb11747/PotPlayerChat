@@ -17,6 +17,8 @@ export type UserWindowContext = {
   potplayerInfo: PotPlayerInfo
   initialMessages: TwitchMessage[]
   loadedMessages: TwitchMessage[]
+  /** Whether loadedMessages covers all of searchRange without gaps. */
+  loadedRangeComplete?: boolean
   focusMessage: (message: TwitchMessage) => void | Promise<boolean>
   onUsernameClick: (info: UsernameClickInfo) => void
   searchUsername: (username: string) => void

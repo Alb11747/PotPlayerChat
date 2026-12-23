@@ -479,6 +479,7 @@
     potplayerInfo: PotPlayerInfo
     initialMessages: TwitchMessage[]
     loadedMessages: TwitchMessage[]
+    loadedRangeComplete: boolean
     searchRange: { startTime: number; endTime: number }
     preview: SearchPreview
   }
@@ -487,12 +488,21 @@
     if (!selectedPotplayerInfo?.startTime || !selectedPotplayerInfo.endTime) return null
     const player = $state.snapshot(selectedPotplayerInfo) as PotPlayerInfo
     const capturedEndTime = player.startTime + (playbackTime ?? 0)
+    const searchRange = settings.search.showAllMessages
+      ? { startTime: player.startTime - 3600000, endTime: player.endTime! + 3600000 }
+      : { startTime: capturedEndTime - 3600000, endTime: capturedEndTime }
+    // Check first: this can publish days that have finished loading.
+    const loadedRangeComplete = chatService.hasCompleteRange(
+      searchRange.startTime,
+      searchRange.endTime
+    )
     const previewMessages = selectSearchPreview(messages, chatService.currentChatData, focused)
     return {
       potplayerInfo: player,
       timestampOffset: settings.chat.timestampOffset + settings.chat._sessionTimestampOffset,
       initialMessages: messages,
       loadedMessages: chatService.currentChatData,
+      loadedRangeComplete,
       preview: {
         messages: previewMessages,
         presentation: vlistRef?.capturePresentation?.(
@@ -500,9 +510,7 @@
           chatService.usernameColorTimelineMap
         )
       },
-      searchRange: settings.search.showAllMessages
-        ? { startTime: player.startTime - 3600000, endTime: player.endTime! + 3600000 }
-        : { startTime: capturedEndTime - 3600000, endTime: capturedEndTime }
+      searchRange
     }
   }
 
