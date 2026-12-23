@@ -51,6 +51,39 @@ describe('PotPlayerInstanceManager', () => {
     vi.useRealTimers()
   })
 
+  it('keeps a timed-out selection distinct from zero and resumes on the next poll', async () => {
+    const { manager, readCurrentTime } = createHarness()
+    await manager.requestVerification('test')
+    await manager.noteActiveHwnd(hwnd(100))
+    const timeout = new Error('PotPlayer window message failed or timed out')
+    readCurrentTime.mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout)
+
+    const time = manager.getCurrentTime(hwnd(100), 10)
+    await vi.runAllTimersAsync()
+    await expect(time).resolves.toBeNull()
+    expect(readCurrentTime).toHaveBeenCalledTimes(2)
+    await expect(manager.pollCurrentTime()).resolves.toBe(1_000)
+  })
+
+  it.each([100, 200])('discards old reads after a restart with HWND %i', async (handle) => {
+    const { manager, discoverInstances, readCurrentTime } = createHarness()
+    await manager.requestVerification('test')
+    const pending = Promise.withResolvers<number>()
+    readCurrentTime.mockReturnValueOnce(pending.promise)
+    const oldTime = manager.getCurrentTime(hwnd(100), 10)
+    discoverInstances.mockResolvedValue([{ pid: 20, hwnd: hwnd(handle) }])
+    const verification = manager.requestVerification('restart')
+    await vi.runAllTimersAsync()
+    await verification
+    pending.resolve(42_000)
+
+    await expect(oldTime).resolves.toBeNull()
+    await expect(manager.getCurrentTime(hwnd(100), 10)).resolves.toBeNull()
+    expect(readCurrentTime).toHaveBeenCalledOnce()
+    await expect(manager.pollCurrentTime()).resolves.toBe(1_000)
+    expect(readCurrentTime).toHaveBeenLastCalledWith(hwnd(handle))
+  })
+
   it('uses a live title and confirms it on the trailing edge after discovery', async () => {
     const harness = createHarness()
     harness.readTitle.mockResolvedValueOnce('initial-live-title.mp4')

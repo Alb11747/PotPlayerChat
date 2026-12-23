@@ -1,10 +1,5 @@
 import type { AppearancePreferences } from './appearance'
-import type {
-  getCurrentVideoTime,
-  getPlaylists,
-  getStreamHistory,
-  getTotalVideoTime
-} from '@/core/os/potplayer'
+import type { getPlaylists, getStreamHistory, getTotalVideoTime } from '@/core/os/potplayer'
 import type { getPotplayerExtraInfo } from '@/core/potplayer/potplayer'
 import type { getLinkPreview } from '@/main/links'
 import type { HWND } from '@/types/globals'
@@ -41,7 +36,7 @@ export interface WindowApi {
   getPotPlayers: () => Promise<PotPlayerInstance[]>
   getSelectedPotPlayerHWND: () => Promise<HWND | null>
   setSelectedPotPlayerHWND: (hwnd: HWND | null) => Promise<void>
-  getCurrentVideoTime: typeof getCurrentVideoTime
+  getCurrentVideoTime: (hwnd: HWND, pid: number) => Promise<number | null>
   getTotalVideoTime: typeof getTotalVideoTime
   getPlaylists: typeof getPlaylists
   getStreamHistory: typeof getStreamHistory

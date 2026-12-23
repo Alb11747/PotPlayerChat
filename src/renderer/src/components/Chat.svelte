@@ -18,7 +18,6 @@
   import { deleteNullishKeysInPlace, isEqual } from '@/utils/objects'
   import { CurrentVideoTimeHistory } from '@/utils/time'
 
-  import type { HWND } from '@/types/globals'
   import LinkPreview from '../components/LinkPreview.svelte'
   import Settings from '../components/Settings.svelte'
   import UpdateButton from '../components/UpdateButton.svelte'
@@ -164,10 +163,10 @@
   }
 
   async function resetVideoTimeHistory(
-    hwnd: HWND | null,
+    player: PotPlayerInstance | null,
     isCurrent: () => boolean
   ): Promise<boolean> {
-    const time = hwnd ? await window.api.getCurrentVideoTime(hwnd) : null
+    const time = player ? await window.api.getCurrentVideoTime(player.hwnd, player.pid) : null
     if (!isCurrent()) return false
     videoTimeHistory.clear()
     playbackTime = time
@@ -219,7 +218,8 @@
 
     if (
       !selectedPotplayerInstance ||
-      (selectedPotplayerInstance.hwnd === selectedPotplayerInfo?.hwnd &&
+      (selectedPotplayerInstance.pid === selectedPotplayerInfo?.pid &&
+        selectedPotplayerInstance.hwnd === selectedPotplayerInfo?.hwnd &&
         selectedPotplayerInstance.title === selectedPotplayerInfo?.title)
     )
       return
@@ -230,6 +230,7 @@
     if (!isCurrent()) return
 
     if (
+      selectedPotplayerInfo?.pid !== newSelectedPotplayerInstanceInfo?.pid ||
       selectedPotplayerInfo?.hwnd !== newSelectedPotplayerInstanceInfo?.hwnd ||
       selectedPotplayerInfo?.title !== newSelectedPotplayerInstanceInfo?.title
     ) {
@@ -254,7 +255,7 @@
     }
 
     if (!isCurrent()) return
-    if (!(await resetVideoTimeHistory(selectedPotplayerInfo?.hwnd ?? null, isCurrent))) return
+    if (!(await resetVideoTimeHistory(selectedPotplayerInfo, isCurrent))) return
     await updateChatMessages()
   }
 
@@ -264,8 +265,8 @@
     const selectionNonce = potPlayerSelectionNonce
     if (!startTime) return
 
-    const currentVideoTime = await window.api.getCurrentVideoTime(hwnd)
-    if (selectionNonce !== potPlayerSelectionNonce) return
+    const currentVideoTime = await window.api.getCurrentVideoTime(hwnd, selectedPotplayerInfo.pid)
+    if (currentVideoTime === null || selectionNonce !== potPlayerSelectionNonce) return
     const currentOffset = settings.chat.timestampOffset
     const sessionTimestampOffset = targetTimestamp - (startTime + currentVideoTime) - currentOffset
     setSessionTimestampOffsetByTitle(title, sessionTimestampOffset)
@@ -450,7 +451,7 @@
       settings.chat._sessionTimestampOffset = getSessionTimestampOffsetByTitle(
         currentSelectedPotPlayerInfo.title
       )
-      if (!(await resetVideoTimeHistory(hwnd, isCurrent))) return null
+      if (!(await resetVideoTimeHistory(currentSelectedPotPlayerInfo, isCurrent))) return null
       await chatService.updateVideoInfo(currentSelectedPotPlayerInfo)
       if (currentSelectionNonce !== potPlayerSelectionNonce) return null
       await updateChatMessages(currentSelectedPotPlayerInfo)

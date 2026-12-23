@@ -113,9 +113,11 @@ export class PotPlayerInstanceManager {
     return this.readCurrentTimeWithRecovery(hwnd, 'background')
   }
 
-  public async getCurrentTime(hwnd: HWND): Promise<number> {
-    const result = await this.readCurrentTimeWithRecovery(hwnd, 'interactive')
-    return result ?? 0
+  public async getCurrentTime(hwnd: HWND, pid: number): Promise<number | null> {
+    // A delayed renderer request can outlive the process, even if Windows reuses its HWND.
+    if (this.findInstanceByHwnd(hwnd)?.pid !== pid) return null
+    // Selection can finish without a sample. Polling will supply the next real position.
+    return this.readCurrentTimeWithRecovery(hwnd, 'interactive')
   }
 
   public async getTotalTime(hwnd: HWND): Promise<number> {
@@ -298,7 +300,8 @@ export class PotPlayerInstanceManager {
     if (result === null) return null
 
     const instance = this.findInstanceForRetry(hwnd, originalPid)
-    if (instance && Number.isFinite(result) && result >= 0) {
+    if (!instance || instance.pid !== originalPid) return null
+    if (Number.isFinite(result) && result >= 0) {
       this.recordTimelineSample(instance, result)
     }
     return result
@@ -307,7 +310,7 @@ export class PotPlayerInstanceManager {
   private async readNumberWithRecovery(
     hwnd: HWND,
     mode: ReadMode,
-    operation: string,
+    operation: 'current-time' | 'total-time',
     reader: (hwnd: HWND) => Promise<number>,
     isValid: (value: number, instance: ManagedPotPlayerInstance | null) => boolean
   ): Promise<number | null> {
@@ -332,6 +335,7 @@ export class PotPlayerInstanceManager {
     await this.requestVerification(`${operation}-failed`)
     const retryInstance = this.findInstanceForRetry(hwnd, originalInstance?.pid ?? null)
     if (!retryInstance) {
+      if (operation === 'current-time') return null
       if (firstError) throw firstError
       return firstValue
     }
@@ -340,9 +344,14 @@ export class PotPlayerInstanceManager {
       const retryValue = await reader(retryInstance.hwnd)
       if (!isValid(retryValue, retryInstance)) {
         console.warn(`PotPlayer ${operation} remained invalid after recovery:`, retryValue)
+        if (operation === 'current-time') return null
       }
       return retryValue
     } catch (retryError) {
+      if (operation === 'current-time') {
+        console.warn('PotPlayer time unavailable after retry:', retryError)
+        return null
+      }
       console.error(`PotPlayer ${operation} retry failed:`, retryError)
       throw retryError
     }

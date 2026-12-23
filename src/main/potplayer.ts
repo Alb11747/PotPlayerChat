@@ -186,8 +186,8 @@ export function initPotplayerHandlers(mainWindow: BrowserWindow, conf: Conf): vo
   mainWindow.webContents.once('destroyed', stopPolling)
 
   ipcMain.handle('getPotplayers', async () => manager.getInstances())
-  ipcMain.handle('getCurrentVideoTime', async (_event, hwnd: HWND) => {
-    return manager.getCurrentTime(hwnd)
+  ipcMain.handle('getCurrentVideoTime', async (_event, hwnd: HWND, pid: number) => {
+    return manager.getCurrentTime(hwnd, pid)
   })
   ipcMain.handle('getTotalVideoTime', async (_event, hwnd: HWND) => {
     return manager.getTotalTime(hwnd)
