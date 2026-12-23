@@ -252,6 +252,20 @@ export namespace TwitchEmoteService {
   // keep that partial collection, which is then filled in place where cached parses cannot
   // see it. Only report a channel once its whole load has finished.
   const loaded = new Set<ChannelKey>()
+  // Sets missing a provider stay usable for this session but must not be saved for a day.
+  const incomplete = new Set<ChannelKey>()
+  const noteProviderFailure = (channelId: number | null, error: unknown): void => {
+    // Axios and Twurple report the HTTP status differently.
+    const { response, statusCode } = error as {
+      response?: { status?: number }
+      statusCode?: number
+    }
+    const status = response?.status ?? statusCode
+    // Other statuses would only repeat: 404 means no account with that provider, and Twitch
+    // answers 401 to installs that use the built-in client ID without a secret.
+    if (status === undefined || status === 429 || status >= 500)
+      incomplete.add(channelKey(channelId))
+  }
   const isLoaded = (currentFetcher: EmoteFetcher, channelId?: number | null): boolean =>
     loaded.has(channelKey(channelId)) && hasChannel(currentFetcher, channelId)
   const emoteToObject = (emote: Emote): EmoteObject =>
@@ -315,17 +329,21 @@ export namespace TwitchEmoteService {
               Promise.all([
                 fetcher.fetchTwitchEmotes(undefined).catch((error) => {
                   console.warn(`Failed to fetch Twitch emotes for global:`, error)
+                  noteProviderFailure(null, error)
                 }),
                 fetcher.fetchBTTVEmotes(undefined).catch((error) => {
                   console.warn(`Failed to fetch BTTV emotes for global:`, error)
+                  noteProviderFailure(null, error)
                 }),
                 fetcher
                   .fetchSevenTVEmotes(undefined, TwitchEmoteService.emoteType)
                   .catch((error) => {
                     console.warn(`Failed to fetch 7TV emotes for global:`, error)
+                    noteProviderFailure(null, error)
                   }),
                 fetcher.fetchFFZEmotes(undefined).catch((error) => {
                   console.warn(`Failed to fetch FFZ emotes for global:`, error)
+                  noteProviderFailure(null, error)
                 })
               ])
             )
@@ -347,17 +365,21 @@ export namespace TwitchEmoteService {
               Promise.all([
                 fetcher.fetchTwitchEmotes(channelId).catch((error) => {
                   console.warn(`Failed to fetch Twitch emotes for channel ${channelId}:`, error)
+                  noteProviderFailure(channelId, error)
                 }),
                 fetcher.fetchBTTVEmotes(channelId).catch((error) => {
                   console.warn(`Failed to fetch BTTV emotes for channel ${channelId}:`, error)
+                  noteProviderFailure(channelId, error)
                 }),
                 fetcher
                   .fetchSevenTVEmotes(channelId, TwitchEmoteService.emoteType)
                   .catch((error) => {
                     console.warn(`Failed to fetch 7TV emotes for channel ${channelId}:`, error)
+                    noteProviderFailure(channelId, error)
                   }),
                 fetcher.fetchFFZEmotes(channelId).catch((error) => {
                   console.warn(`Failed to fetch FFZ emotes for channel ${channelId}:`, error)
+                  noteProviderFailure(channelId, error)
                 })
               ])
             )
@@ -405,9 +427,12 @@ export namespace TwitchEmoteService {
       }
       loaded.delete(channelKey(channelId))
       loaded.delete(GLOBAL_CHANNEL_KEY)
+      incomplete.delete(channelKey(channelId))
+      incomplete.delete(GLOBAL_CHANNEL_KEY)
     } else {
       fetcher?.channels.clear()
       loaded.clear()
+      incomplete.clear()
     }
     if (persist) saveCache(channelId ?? null)
   }
@@ -418,6 +443,8 @@ export namespace TwitchEmoteService {
 
   async function saveCache(channelId: number | null): Promise<void> {
     if (!fetcher) return
+    // Channel sets include the global emotes.
+    if (incomplete.has(channelKey(channelId)) || incomplete.has(GLOBAL_CHANNEL_KEY)) return
     const emotes = getChannel(fetcher, channelId)?.emotes
     const emotesObjects = emotes
       ? Array.from(emotes.values().map((emote) => emoteToObject(emote)))
@@ -554,8 +581,10 @@ export namespace TwitchBadgeService {
   function saveCache(): void {
     const data: CacheValue = {}
     for (const [key, value] of channelBadgeCache.entries()) {
+      // Undefined marks a failed request for this session only.
+      if (!value) continue
       const subData: Record<string, Record<string, HelixChatBadgeVersionData>> = {}
-      for (const [key2, value2] of value?.entries() ?? []) {
+      for (const [key2, value2] of value.entries()) {
         const subData2: Record<string, HelixChatBadgeVersionData> = {}
         for (const [key3, value3] of value2.entries()) subData2[key3] = getRawData(value3)
         subData[key2] = subData2
