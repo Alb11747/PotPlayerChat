@@ -62,7 +62,8 @@ export function isUrlSeen(url: string): boolean {
   return urlSeenSet?.has(url) ?? false
 }
 export function addUrlSeen(url: string): void {
-  if (!urlSeenSet) return
+  // Rows re-mark known links as they mount; each save rewrites the whole config file.
+  if (!urlSeenSet || urlSeenSet.has(url)) return
   urlSeenSet.add(url)
   config?.set(linkPreviewSeenParams.key, urlSeenSet.saveAsJSON())
 }
@@ -78,7 +79,7 @@ export function isUrlClicked(url: string): boolean {
   return urlOpenedSet?.has(url) ?? false
 }
 export function addUrlClicked(url: string): void {
-  if (!urlOpenedSet) return
+  if (!urlOpenedSet || urlOpenedSet.has(url)) return
   urlOpenedSet.add(url)
   config?.set(linkPreviewOpenedParams.key, urlOpenedSet.saveAsJSON())
 }
