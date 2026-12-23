@@ -216,6 +216,7 @@ export class ChatService {
       ]
       const requestedKeys = new Set(requestedDates.map((date) => this.getCacheKey(channel, date)))
       this.state.state = 'loading'
+      let requestError: unknown
       const batches = await Promise.all(
         dates.map(async (date): Promise<TwitchMessage[]> => {
           const cacheKey = this.getCacheKey(channel, date)
@@ -242,8 +243,12 @@ export class ChatService {
                   )
               )
               if (!isCurrent()) return []
-              // Null is a failed request, not proof of an empty, complete day.
-              if (data === null) throw new Error('Failed to fetch daily chat')
+              // Null means the server has no log for this day (404), which may still appear later.
+              if (data === null) {
+                const messages = cached?.messages ?? []
+                this.chatCache.set(cacheKey, { messages, complete: false, fetchedAt: Date.now() })
+                return messages
+              }
               const messages = this.mergeMessageArrays(cached?.messages ?? [], data.messages)
               this.updateMessageData(messages)
               this.chatCache.set(cacheKey, {
@@ -255,6 +260,7 @@ export class ChatService {
               return messages
             } catch (error) {
               if (!isCurrent()) return []
+              requestError ??= error
               console.warn(`Error fetching chat for ${channel} on ${date.toISOString()}:`, error)
               const messages = cached?.messages ?? []
               this.chatCache.set(cacheKey, { messages, complete: false, fetchedAt: Date.now() })
@@ -265,6 +271,7 @@ export class ChatService {
       )
       if (!isCurrent()) return
       this.publishChatBatches(batches)
+      if (this.currentChatData.length === 0 && requestError) throw requestError
       this.state.state = this.currentChatData.length > 0 ? 'loaded' : 'chat-not-found'
     } catch (error: unknown) {
       if (!isCurrent()) return

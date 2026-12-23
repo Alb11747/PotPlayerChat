@@ -648,7 +648,20 @@ export function convertRawIrcMessagesToTwitchMessages(rawData: string): TwitchMe
     }
   }
 
-  return parsed.map(convertIrcMessageToTwitchMessage)
+  const messages: TwitchMessage[] = []
+  let firstError: unknown
+  for (const message of parsed) {
+    try {
+      messages.push(convertIrcMessageToTwitchMessage(message))
+    } catch (error) {
+      firstError ??= error
+    }
+  }
+  if (firstError) {
+    if (messages.length === 0) throw firstError
+    console.warn(`Skipped ${parsed.length - messages.length} invalid chat log lines:`, firstError)
+  }
+  return messages
 }
 
 export function convertIrcMessageToTwitchMessage(msg: IrcMessage): TwitchMessage {

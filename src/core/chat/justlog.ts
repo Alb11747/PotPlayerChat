@@ -525,20 +525,20 @@ export class JustLogAPI {
     const fetchOpts: RequestInit = { headers, method, body }
 
     let response: Response
-    let errorMessage: string | null = null
     try {
       console.debug(`Sending request: ${method} ${url}`)
       response = await fetch(url, fetchOpts)
       if (!response.ok) {
         if (!opts.errorOn404 && response.status === 404) return null
-        errorMessage = await response.text()
-        throw new Error(errorMessage)
+        throw new Error(`HTTP ${response.status}`)
       }
       if (type === 'json') return await response.json()
       if (type === 'text') return await response.text()
       throw new Error(`Unsupported response type: ${type}`)
-    } catch {
-      throw new Error(`Error sending request (${endpoint}) - Error message: ${errorMessage}`)
+    } catch (error) {
+      // Shown to the user, so leave out the response body: a proxy can answer with an HTML page.
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`Error sending request (${endpoint}): ${reason}`)
     }
   }
 

@@ -31,11 +31,25 @@ export function escapeIrcText(text?: string): string {
 }
 
 export function parseIrcMessages(lines: string): IrcMessage[] {
-  return lines
+  let firstError: unknown
+  const messages = lines
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '')
-    .map((line) => parseIrcMessage(line))
+    .flatMap((line) => {
+      // One damaged line must not hide the rest of a day.
+      try {
+        return [parseIrcMessage(line)]
+      } catch (error) {
+        firstError ??= error
+        return []
+      }
+    })
+  if (firstError) {
+    if (messages.length === 0) throw firstError
+    console.warn('Skipped unreadable chat log lines:', firstError)
+  }
+  return messages
 }
 
 export function parseIrcMessage(line: string): IrcMessage {
