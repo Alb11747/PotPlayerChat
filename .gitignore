@@ -9,3 +9,4 @@ out
 electron.vite.config.*.mjs
 
 *-keys.json
+.t3

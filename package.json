@@ -9,6 +9,7 @@
   "scripts": {
     "format": "prettier --plugin prettier-plugin-svelte --write .",
     "lint": "eslint --fix --cache --max-warnings=0 .",
+    "check:changed": "node scripts/check-changed.mts",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json ",
     "svelte-check": "svelte-check --tsconfig tsconfig.web.json --fail-on-warnings",
