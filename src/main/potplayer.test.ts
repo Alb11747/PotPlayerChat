@@ -74,6 +74,21 @@ describe('PotPlayer polling window lifecycle', () => {
     vi.useRealTimers()
   })
 
+  it('replaces the pending instance timer when the interval changes', async () => {
+    const { window } = createWindow()
+    window.emit('show')
+    await vi.advanceTimersByTimeAsync(0)
+
+    const update = mocks.handle.mock.calls.find(([name]) => name === 'setPollingIntervals')?.[1]
+    update({}, { potplayerInstances: 10_000 })
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(mocks.manager.requestVerification).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.manager.requestVerification).toHaveBeenCalledTimes(3)
+    window.emit('close')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('sends current time and continues polling while the window is live', async () => {
     const { window, webContents } = createWindow()
     window.emit('show')
