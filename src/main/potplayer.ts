@@ -56,7 +56,7 @@ export function initPotplayerHandlers(mainWindow: BrowserWindow, conf: Conf): vo
         `Updating pollingIntervals.potplayerInstances: ${pollingIntervals.potplayerInstances} -> ${args.potplayerInstances}`
       )
       pollingIntervals.potplayerInstances = args.potplayerInstances
-      manager.requestVerificationBackground('polling-interval-changed')
+      void updatePotplayerInstances()
     }
     if (args.videoTime && args.videoTime !== pollingIntervals.videoTime) {
       args.videoTime = Math.max(args.videoTime, 500)
@@ -80,6 +80,7 @@ export function initPotplayerHandlers(mainWindow: BrowserWindow, conf: Conf): vo
   let potplayerTimeoutId: NodeJS.Timeout | null = null
   let currentTimeTimeoutId: NodeJS.Timeout | null = null
   let activePotplayerTimeoutId: NodeJS.Timeout | null = null
+  let instanceUpdateRunning = false
   let currentTimeUpdateRunning = false
   let currentTimeUpdateQueued = false
   let activeWindowUpdateRunning = false
@@ -87,6 +88,9 @@ export function initPotplayerHandlers(mainWindow: BrowserWindow, conf: Conf): vo
 
   async function updatePotplayerInstances(): Promise<void> {
     if (!pollingActive || !isWindowLive()) return
+    // An in-flight scan will schedule its next poll using the latest interval.
+    if (instanceUpdateRunning) return
+    instanceUpdateRunning = true
     if (potplayerTimeoutId) clearTimeout(potplayerTimeoutId)
     potplayerTimeoutId = null
     try {
@@ -94,6 +98,7 @@ export function initPotplayerHandlers(mainWindow: BrowserWindow, conf: Conf): vo
     } catch (error) {
       console.error('Periodic PotPlayer verification failed:', error)
     } finally {
+      instanceUpdateRunning = false
       if (pollingActive && isWindowLive()) {
         potplayerTimeoutId = setTimeout(
           updatePotplayerInstances,
