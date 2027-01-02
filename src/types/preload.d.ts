@@ -27,8 +27,6 @@ export interface WindowApi {
   getAppearancePreferences: () => Promise<AppearancePreferences>
   onAppearanceChanged: (callback: (preferences: AppearancePreferences) => void) => void
   offAppearanceChanged: (callback: (preferences: AppearancePreferences) => void) => void
-  loadDataFile: <T = unknown>(subpath: string) => Promise<T | null>
-  saveDataFile: <T = unknown>(subpath: string, value: T) => Promise<boolean>
   loadKeys: () => Promise<{ twitch?: { clientId: string; clientSecret?: string } }>
   getDefaultPollingIntervals: () => Promise<PollingIntervals>
   getPollingIntervals: () => Promise<PollingIntervals>

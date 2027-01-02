@@ -40,8 +40,6 @@ const api: WindowApi = {
     if (listener) ipcRenderer.off('appearanceChanged', listener)
     appearanceListeners.delete(callback)
   },
-  loadDataFile: (...args) => ipcRenderer.invoke('loadDataFile', ...args),
-  saveDataFile: (...args) => ipcRenderer.invoke('saveDataFile', ...args),
   loadKeys: (...args) => ipcRenderer.invoke('loadKeys', ...args),
   getDefaultPollingIntervals: (...args) =>
     ipcRenderer.invoke('getDefaultPollingIntervals', ...args),

@@ -1,7 +1,7 @@
 import AsyncLock from 'async-lock'
 import electron from 'electron'
 import { promises as fs } from 'fs'
-import { dirname, join } from 'path'
+import { join } from 'path'
 
 const DATA_DIR = join(__dirname, '../../resources')
 
@@ -11,7 +11,7 @@ const PUBLIC_TWITCH_CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko'
 
 export type TwitchKeys = { clientId: string; clientSecret?: string }
 
-type StorageErrorCode = 'invalid_json' | 'read_failed' | 'write_failed'
+type StorageErrorCode = 'invalid_json' | 'read_failed'
 
 export class StorageError extends Error {
   constructor(
@@ -31,15 +31,6 @@ function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
     typeof errnoError.code === 'string' &&
     ('errno' in errnoError || typeof errnoError.syscall === 'string')
   )
-}
-
-/**
- * Loads a JSON file from the data directory by subpath.
- * Returns the parsed object or null if not found.
- * Throws `StorageError` with code `'invalid_json'` when the file contains invalid JSON.
- */
-export async function loadDataFile<T = unknown>(subpath: string): Promise<T | null> {
-  return readJsonFile<T>(join(DATA_DIR, subpath), subpath)
 }
 
 async function readJsonFile<T>(filePath: string, label: string): Promise<T | null> {
@@ -114,43 +105,11 @@ export async function findTwitchKeys(paths: string[]): Promise<TwitchKeys> {
   return { clientId: PUBLIC_TWITCH_CLIENT_ID }
 }
 
-/**
- * Saves a JSON-serializable object to a file in the data directory by subpath.
- */
-export async function saveDataFile<T = unknown>(subpath: string, value: T): Promise<void> {
-  try {
-    const filePath = join(DATA_DIR, subpath)
-    await fs.mkdir(dirname(filePath), { recursive: true })
-    await fs.writeFile(filePath, JSON.stringify(value, null, 2), 'utf-8')
-  } catch (error) {
-    throw new StorageError('write_failed', `Failed to write data file: ${subpath}`, error)
-  }
-}
-
 const lock = new AsyncLock()
 const keysCache: { twitch?: TwitchKeys } = {}
 
 export function initStorage(): void {
   const ipcMain = electron.ipcMain
-
-  ipcMain.handle('loadDataFile', async (_event, subpath: string) => {
-    try {
-      return await loadDataFile(subpath)
-    } catch (error) {
-      console.error('loadDataFile failed:', error)
-      throw error
-    }
-  })
-
-  ipcMain.handle('saveDataFile', async (_event, subpath: string, value: unknown) => {
-    try {
-      await saveDataFile(subpath, value)
-    } catch (error) {
-      console.error('saveDataFile failed:', error)
-      throw error
-    }
-    return true
-  })
 
   ipcMain.handle('loadKeys', async () => {
     const twitchClientId = process.env['TWITCH_CLIENT_ID']
